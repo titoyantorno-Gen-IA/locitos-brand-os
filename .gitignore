@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# Build
+dist/
+build/
+
+# Env & Secrets
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data local (brand memory + drafts — não versionar dados de produção)
+data/brand-memory.json
+data/campaign-drafts.json
+
+# IDE
+.idea/
+*.swp
