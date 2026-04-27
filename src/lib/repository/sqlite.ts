@@ -118,7 +118,7 @@ function rowToTempCampaign(row: TempCampaignRow): TemporaryCampaign {
     id: row.id,
     name: row.name,
     description: row.description,
-    validUntil: row.valid_until ?? undefined,
+    validUntil: row.valid_until ?? 0,
     createdAt: row.created_at,
   }
 }

@@ -14,7 +14,7 @@ export type TemporaryCampaign = {
   id: string
   name: string
   description: string
-  validUntil?: number
+  validUntil: number
   createdAt: number
 }
 

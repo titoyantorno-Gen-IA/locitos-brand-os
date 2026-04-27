@@ -7,7 +7,9 @@ import { useState } from 'react'
 const links = [
   { href: '/dashboard', label: 'Inicio', icon: '🏠' },
   { href: '/chat', label: 'Nueva campaña', icon: '✏️' },
+  { href: '/campaigns', label: 'Campañas', icon: '📋' },
   { href: '/pieces', label: 'Piezas', icon: '🖼️' },
+  { href: '/memory', label: 'Memoria', icon: '💭' },
   { href: '/brand-brain', label: 'Marca', icon: '🧠' },
 ]
 

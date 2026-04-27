@@ -4,6 +4,7 @@ import { templatesByChannel } from './templates'
 import { selectAgents } from './agents'
 import { getFixedMemorySummary } from './brand-memory'
 import { loadSquadContext } from './squad-loader'
+import { readTemporaryCampaigns } from './persistence'
 import type { BrandMemoryEntry, Channel, ChatResponse, GeneratePieceRequest } from '@/types'
 
 const channelLabels: Record<Channel, string> = {
@@ -126,7 +127,19 @@ export async function orchestrateChat(
   const promo = parsePromo(userMessage)
   const tone = parseTone(userMessage)
   const squadCtx = loadSquadContext()
-  const memoryUsed = buildMemorySummary(learnedMemory, squadCtx)
+
+  // Campanhas temporárias ativas enriquecem o contexto sazonal
+  const now = Date.now()
+  const allTempCampaigns = await readTemporaryCampaigns()
+  const activeTempCampaigns = allTempCampaigns.filter((c) => c.validUntil > now)
+  const tempCampaignNotes = activeTempCampaigns.map(
+    (c) => `[campanha-temp] ${c.name}: ${c.description}`
+  )
+
+  const memoryUsed = [
+    ...buildMemorySummary(learnedMemory, squadCtx),
+    ...tempCampaignNotes,
+  ]
   const agentChain = selectAgents(userMessage, channels)
 
   const objective = campaign
