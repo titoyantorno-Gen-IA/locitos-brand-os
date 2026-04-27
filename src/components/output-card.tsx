@@ -1,6 +1,7 @@
 'use client'
 
-import type { GeneratedPiece } from '@/types'
+import { generateVisualBrief } from '@/lib/visual-brief'
+import type { GeneratedPiece, DraftStatus } from '@/types'
 
 const channelLabels: Record<GeneratedPiece['channel'], string> = {
   instagram_post: 'Instagram Post',
@@ -18,16 +19,35 @@ const channelColors: Record<GeneratedPiece['channel'], string> = {
 
 type Props = {
   piece: GeneratedPiece
+  draftStatus?: DraftStatus
+  onApprove?: () => void
+  onReject?: () => void
 }
 
-export function OutputCard({ piece }: Props) {
+export function OutputCard({ piece, draftStatus, onApprove, onReject }: Props) {
+  function downloadBrief() {
+    const html = generateVisualBrief(piece)
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `locitos-brief-${piece.channel}-${Date.now()}.html`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const isApproved = draftStatus === 'approved'
+  const isRejected = draftStatus === 'rejected'
+
   return (
-    <div className="output-card">
+    <div className={`output-card${isApproved ? ' output-card--approved' : ''}${isRejected ? ' output-card--rejected' : ''}`}>
       <div className="output-card-header">
         <span className={channelColors[piece.channel]}>
           {channelLabels[piece.channel]}
         </span>
         <span className="output-provider">{piece.provider}</span>
+        {isApproved && <span className="output-status-badge output-status-badge--approved">✓ Aprobado</span>}
+        {isRejected && <span className="output-status-badge output-status-badge--rejected">✕ Rechazado</span>}
       </div>
 
       <h3 className="output-title">{piece.title}</h3>
@@ -51,6 +71,33 @@ export function OutputCard({ piece }: Props) {
         {piece.variants.map((v) => (
           <span key={v} className="variant-chip">{v}</span>
         ))}
+      </div>
+
+      {/* Acciones */}
+      <div className="output-actions">
+        <button
+          className="output-action-btn output-action-btn--download"
+          onClick={downloadBrief}
+          title="Descargar brief de producción"
+        >
+          ↓ Brief HTML
+        </button>
+        {onApprove && !isApproved && (
+          <button
+            className="output-action-btn output-action-btn--approve"
+            onClick={onApprove}
+          >
+            ✓ Aprobar
+          </button>
+        )}
+        {onReject && !isRejected && (
+          <button
+            className="output-action-btn output-action-btn--reject"
+            onClick={onReject}
+          >
+            ✕ Rechazar
+          </button>
+        )}
       </div>
     </div>
   )

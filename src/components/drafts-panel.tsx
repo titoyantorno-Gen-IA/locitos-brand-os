@@ -60,7 +60,10 @@ export function DraftsPanel({ onReopen }: Props) {
               <div className="draft-header">
                 <span className="draft-title">{draft.title}</span>
                 {draft.status === 'approved' && (
-                  <span className="draft-badge approved">✓</span>
+                  <span className="draft-badge approved">✓ Aprobado</span>
+                )}
+                {draft.status === 'rejected' && (
+                  <span className="draft-badge rejected">✕ Rechazado</span>
                 )}
               </div>
 

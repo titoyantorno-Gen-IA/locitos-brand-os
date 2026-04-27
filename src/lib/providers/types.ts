@@ -4,6 +4,7 @@ export type GenerationContext = {
   input: GeneratePieceRequest
   template: TemplateDefinition
   brandBrain: BrandBrain
+  memorySummary?: string[]   // fixed rules + learned memory para incluir no prompt
 }
 
 export type GeneratedPiece = {

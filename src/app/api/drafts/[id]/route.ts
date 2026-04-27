@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDraftById, updateDraftStatus } from '@/lib/persistence'
+import type { DraftStatus } from '@/types'
 
 // GET /api/drafts/[id] — retorna draft específico para reabrir
 export async function GET(
@@ -20,7 +21,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const body = (await request.json()) as { status?: 'draft' | 'approved' }
+  const body = (await request.json()) as { status?: DraftStatus }
 
   if (!body.status) {
     return NextResponse.json({ error: 'status is required' }, { status: 400 })

@@ -1,121 +1,152 @@
 /**
  * persistence.ts
  *
- * Camada de I/O para memória aprendida e campaign drafts.
- * Implementação atual: JSON files em /data/.
+ * API pública de persistência para memória aprendida e campaign drafts.
+ * Delega para o repositório ativo (SQLite por padrão).
  *
- * Para migrar para DB/Supabase: substituir as funções read* e write*
- * abaixo. O resto do sistema (orchestrator, routes, components)
- * não precisa mudar.
+ * Para trocar o backend: atualizar src/lib/repository/index.ts.
+ * Routes, orchestrator e componentes não precisam mudar.
  *
  * REGRA: fixedRules nunca passam por aqui — ficam em brand-memory.ts.
  */
 
-import { promises as fs } from 'fs'
-import path from 'path'
+import {
+  memoryRepository,
+  draftRepository,
+  temporaryCampaignRepository,
+  pendingInferenceRepository,
+} from '@/lib/repository'
+import type {
+  TemporaryCampaign,
+  PendingInference,
+} from '@/lib/repository'
 import type { BrandMemoryEntry, CampaignDraft, MemoryBucket } from '@/types'
-
-// ─── Paths ────────────────────────────────────────────────────────────────────
-
-const DATA_DIR = path.join(process.cwd(), 'data')
-const MEMORY_FILE = path.join(DATA_DIR, 'brand-memory.json')
-const DRAFTS_FILE = path.join(DATA_DIR, 'campaign-drafts.json')
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async function ensureDataDir(): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true })
-}
-
-async function readJson<T>(filePath: string, fallback: T): Promise<T> {
-  try {
-    const raw = await fs.readFile(filePath, 'utf-8')
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
-}
-
-async function writeJson(filePath: string, data: unknown): Promise<void> {
-  await ensureDataDir()
-  await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8')
-}
-
-// ─── Tipos de arquivo ─────────────────────────────────────────────────────────
-
-type MemoryFile = {
-  learnedPreferences: BrandMemoryEntry[]
-  approvedReferences: BrandMemoryEntry[]
-  rejectedReferences: BrandMemoryEntry[]
-}
-
-const EMPTY_MEMORY: MemoryFile = {
-  learnedPreferences: [],
-  approvedReferences: [],
-  rejectedReferences: [],
-}
 
 // ─── Memória aprendida ────────────────────────────────────────────────────────
 
 export async function readPersistedMemory(): Promise<BrandMemoryEntry[]> {
-  const file = await readJson<MemoryFile>(MEMORY_FILE, EMPTY_MEMORY)
-  return [
-    ...file.learnedPreferences,
-    ...file.approvedReferences,
-    ...file.rejectedReferences,
-  ]
+  try {
+    return memoryRepository.readAll()
+  } catch (err) {
+    console.error('[persistence] readPersistedMemory failed — returning empty:', err)
+    return []
+  }
 }
 
 export async function appendMemoryEntry(
   entry: BrandMemoryEntry
 ): Promise<void> {
-  // Proteção: fixedRules nunca persistem aqui
+  // Proteção crítica: fixedRules nunca persistem
   if (entry.bucket === 'fixedRules') return
 
-  const file = await readJson<MemoryFile>(MEMORY_FILE, EMPTY_MEMORY)
-  const bucket = entry.bucket as keyof MemoryFile
-  file[bucket] = [...file[bucket], entry]
-  await writeJson(MEMORY_FILE, file)
+  try {
+    memoryRepository.append(entry)
+  } catch (err) {
+    console.error('[persistence] appendMemoryEntry failed:', err)
+  }
 }
 
 export async function readMemoryByBucket(
   bucket: Exclude<MemoryBucket, 'fixedRules'>
 ): Promise<BrandMemoryEntry[]> {
-  const file = await readJson<MemoryFile>(MEMORY_FILE, EMPTY_MEMORY)
-  return file[bucket]
+  try {
+    return memoryRepository.readByBucket(bucket)
+  } catch (err) {
+    console.error('[persistence] readMemoryByBucket failed — returning empty:', err)
+    return []
+  }
 }
 
 // ─── Campaign drafts ──────────────────────────────────────────────────────────
 
 export async function readDrafts(): Promise<CampaignDraft[]> {
-  return readJson<CampaignDraft[]>(DRAFTS_FILE, [])
+  try {
+    return draftRepository.readAll()
+  } catch (err) {
+    console.error('[persistence] readDrafts failed — returning empty:', err)
+    return []
+  }
 }
 
 export async function saveDraft(draft: CampaignDraft): Promise<void> {
-  const drafts = await readDrafts()
-  const existing = drafts.findIndex((d) => d.id === draft.id)
-  if (existing >= 0) {
-    drafts[existing] = draft
-  } else {
-    drafts.unshift(draft) // novos drafts no início
+  try {
+    draftRepository.save(draft)
+  } catch (err) {
+    console.error('[persistence] saveDraft failed:', err)
   }
-  // Mantém máximo de 50 drafts
-  await writeJson(DRAFTS_FILE, drafts.slice(0, 50))
 }
 
 export async function getDraftById(id: string): Promise<CampaignDraft | null> {
-  const drafts = await readDrafts()
-  return drafts.find((d) => d.id === id) ?? null
+  try {
+    return draftRepository.readById(id)
+  } catch (err) {
+    console.error('[persistence] getDraftById failed — returning null:', err)
+    return null
+  }
 }
 
 export async function updateDraftStatus(
   id: string,
   status: CampaignDraft['status']
 ): Promise<void> {
-  const drafts = await readDrafts()
-  const idx = drafts.findIndex((d) => d.id === id)
-  if (idx >= 0) {
-    drafts[idx] = { ...drafts[idx], status, updatedAt: Date.now() }
-    await writeJson(DRAFTS_FILE, drafts)
+  try {
+    draftRepository.updateStatus(id, status)
+  } catch (err) {
+    console.error('[persistence] updateDraftStatus failed:', err)
+  }
+}
+
+// ─── Temporary Campaigns ──────────────────────────────────────────────────────
+
+export async function readTemporaryCampaigns(): Promise<TemporaryCampaign[]> {
+  try {
+    return temporaryCampaignRepository.readAll()
+  } catch (err) {
+    console.error('[persistence] readTemporaryCampaigns failed:', err)
+    return []
+  }
+}
+
+export async function saveTemporaryCampaign(campaign: TemporaryCampaign): Promise<void> {
+  try {
+    temporaryCampaignRepository.save(campaign)
+  } catch (err) {
+    console.error('[persistence] saveTemporaryCampaign failed:', err)
+  }
+}
+
+// ─── Pending Inferences ───────────────────────────────────────────────────────
+
+export async function readPendingInferences(): Promise<PendingInference[]> {
+  try {
+    return pendingInferenceRepository.readAll()
+  } catch (err) {
+    console.error('[persistence] readPendingInferences failed:', err)
+    return []
+  }
+}
+
+export async function savePendingInference(inference: PendingInference): Promise<void> {
+  try {
+    pendingInferenceRepository.save(inference)
+  } catch (err) {
+    console.error('[persistence] savePendingInference failed:', err)
+  }
+}
+
+export async function confirmPendingInference(id: string): Promise<BrandMemoryEntry | null> {
+  try {
+    return pendingInferenceRepository.confirm(id)
+  } catch (err) {
+    console.error('[persistence] confirmPendingInference failed:', err)
+    return null
+  }
+}
+
+export async function discardPendingInference(id: string): Promise<void> {
+  try {
+    pendingInferenceRepository.discard(id)
+  } catch (err) {
+    console.error('[persistence] discardPendingInference failed:', err)
   }
 }

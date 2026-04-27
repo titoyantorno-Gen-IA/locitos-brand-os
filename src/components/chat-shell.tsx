@@ -179,11 +179,10 @@ export function ChatShell() {
         const local = getLearnedMemory()
         const localIds = new Set(local.map((e) => e.id))
         for (const entry of persisted) {
-          if (!localIds.has(entry.id) && entry.bucket !== 'fixedRules') {
-            saveLearnedEntry(
-              entry.bucket as Exclude<typeof entry.bucket, 'fixedRules'>,
-              entry
-            )
+          const localBuckets = ['learnedPreferences', 'approvedReferences', 'rejectedReferences'] as const
+          type LocalBucket = typeof localBuckets[number]
+          if (!localIds.has(entry.id) && (localBuckets as readonly string[]).includes(entry.bucket)) {
+            saveLearnedEntry(entry.bucket as LocalBucket, entry)
           }
         }
       } catch {
@@ -243,6 +242,8 @@ export function ChatShell() {
           outputs: data.outputs,
           memoryUsed: data.memoryUsed,
           feedback: null,
+          draftId: data.draftId,
+          squadSources: data.squadSources,
         }
 
         setMessages((prev) => [...prev, assistantMsg])
@@ -282,11 +283,17 @@ export function ChatShell() {
   }
 
   // Feedback → bucket correto em localStorage + POST para persistência server-side
+  // + PATCH no draft backend quando approved/rejected
   function handleFeedback(msgId: string, type: FeedbackType, note?: string) {
     const msg = messages.find((m) => m.id === msgId)
     setMessages((prev) =>
       prev.map((m) => (m.id === msgId ? { ...m, feedback: type } : m))
     )
+
+    // Atualiza status do draft no backend
+    if (msg?.draftId && (type === 'approved' || type === 'rejected')) {
+      void updateDraftStatus(msg.draftId, type === 'approved' ? 'approved' : 'rejected')
+    }
 
     let entry: Omit<BrandMemoryEntry, 'id' | 'bucket'> | null = null
 
@@ -323,6 +330,18 @@ export function ChatShell() {
     }
   }
 
+  async function updateDraftStatus(draftId: string, status: 'approved' | 'rejected') {
+    try {
+      await fetch(`/api/drafts/${draftId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+    } catch {
+      // Falha silenciosa — status visual já foi atualizado localmente
+    }
+  }
+
   async function persistFeedback(
     bucket: Exclude<BrandMemoryEntry['bucket'], 'fixedRules'>,
     entry: Omit<BrandMemoryEntry, 'id' | 'bucket'>
@@ -350,7 +369,7 @@ export function ChatShell() {
         <div className="chat-header-brand">
           <span className="chat-logo-dot" />
           <span className="chat-brand-name">Locitos Brand OS</span>
-          <span className="chat-version-pill">v1.1</span>
+          <span className="chat-version-pill">v2.0</span>
         </div>
         <div className="chat-header-actions">
           <button
@@ -402,7 +421,27 @@ export function ChatShell() {
                 {msg.outputs && msg.outputs.length > 0 && (
                   <div className="output-cards-grid">
                     {msg.outputs.map((piece) => (
-                      <OutputCard key={`${piece.channel}-${msg.id}`} piece={piece} />
+                      <OutputCard
+                        key={`${piece.channel}-${msg.id}`}
+                        piece={piece}
+                        draftStatus={
+                          msg.feedback === 'approved'
+                            ? 'approved'
+                            : msg.feedback === 'rejected'
+                              ? 'rejected'
+                              : 'draft'
+                        }
+                        onApprove={
+                          msg.feedback === null
+                            ? () => handleFeedback(msg.id, 'approved')
+                            : undefined
+                        }
+                        onReject={
+                          msg.feedback === null
+                            ? () => handleFeedback(msg.id, 'rejected')
+                            : undefined
+                        }
+                      />
                     ))}
                   </div>
                 )}

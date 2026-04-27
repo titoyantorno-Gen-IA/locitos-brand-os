@@ -3,6 +3,7 @@ import { generateWithProvider } from './providers'
 import { templatesByChannel } from './templates'
 import { selectAgents } from './agents'
 import { getFixedMemorySummary } from './brand-memory'
+import { loadSquadContext } from './squad-loader'
 import type { BrandMemoryEntry, Channel, ChatResponse, GeneratePieceRequest } from '@/types'
 
 const channelLabels: Record<Channel, string> = {
@@ -98,14 +99,21 @@ function parseTone(message: string): string {
   return 'calido'
 }
 
-// Constrói o resumen de memória: fixedRules (server) + learnedMemory (client-owned).
+// Constrói o resumen de memória: fixedRules (server) + squad context + learnedMemory (client-owned).
 // Regras fixas têm precedência — aparecem primeiro no contexto.
-function buildMemorySummary(learnedMemory: BrandMemoryEntry[]): string[] {
+function buildMemorySummary(
+  learnedMemory: BrandMemoryEntry[],
+  squadCtx: ReturnType<typeof loadSquadContext>
+): string[] {
   const fixed = getFixedMemorySummary()
+  const squadNotes = [
+    ...squadCtx.platformNotes.map((n) => `[squad:platform] ${n}`),
+    ...squadCtx.designAntiPatterns.map((n) => `[squad:design] Evitar: ${n}`),
+  ]
   const learned = learnedMemory
-    .filter((e) => e.bucket !== 'fixedRules') // proteção extra: ignora fixedRules vindas do cliente
+    .filter((e) => e.bucket !== 'fixedRules')
     .map((e) => `[${e.bucket}] ${e.category}: ${e.content}`)
-  return [...fixed, ...learned]
+  return [...fixed, ...squadNotes, ...learned]
 }
 
 export async function orchestrateChat(
@@ -117,7 +125,8 @@ export async function orchestrateChat(
   const campaign = parseCampaign(userMessage)
   const promo = parsePromo(userMessage)
   const tone = parseTone(userMessage)
-  const memoryUsed = buildMemorySummary(learnedMemory)
+  const squadCtx = loadSquadContext()
+  const memoryUsed = buildMemorySummary(learnedMemory, squadCtx)
   const agentChain = selectAgents(userMessage, channels)
 
   const objective = campaign
@@ -135,7 +144,7 @@ export async function orchestrateChat(
         tone,
       }
       const template = templatesByChannel[channel][0]
-      return generateWithProvider({ input, template, brandBrain })
+      return generateWithProvider({ input, template, brandBrain, memorySummary: memoryUsed })
     })
   )
 
@@ -153,5 +162,6 @@ export async function orchestrateChat(
     agentChain,
     outputs,
     memoryUsed,
+    squadSources: squadCtx.sources.length > 0 ? squadCtx.sources : undefined,
   }
 }

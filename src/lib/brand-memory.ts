@@ -96,16 +96,19 @@ export function getLearnedMemory(): BrandMemoryEntry[] {
   ]
 }
 
-export function getMemoryByBucket(bucket: MemoryBucket): BrandMemoryEntry[] {
-  if (bucket === 'fixedRules') return fixedRules
+type LocalBucket = keyof StoredMemory // 'learnedPreferences' | 'approvedReferences' | 'rejectedReferences'
+
+export function getMemoryByBucket(
+  bucket: Exclude<MemoryBucket, 'fixedRules' | 'temporaryCampaigns' | 'pendingInferences'>
+): BrandMemoryEntry[] {
   const stored = readStorage()
-  return stored[bucket] ?? []
+  return stored[bucket as LocalBucket] ?? []
 }
 
 // Salva entrada no bucket correto.
 // Regra de proteção: não pode salvar em fixedRules nem sobrescrever um ID fixo.
 export function saveLearnedEntry(
-  bucket: Exclude<MemoryBucket, 'fixedRules'>,
+  bucket: LocalBucket,
   entry: Omit<BrandMemoryEntry, 'id' | 'bucket'>
 ): void {
   const stored = readStorage()
